@@ -1,0 +1,19 @@
+name = "kari3-worker"
+main = "src/index.js"
+compatibility_date = "2025-03-01"
+
+[observability]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDurableObject"]
+
+# Optional: restrict WebSocket/API origins in production (comma-separated).
+# Example: ALLOWED_ORIGINS = "https://kari3.pages.dev,https://kari3.example.com"
+# [vars]
+# ALLOWED_ORIGINS = ""
