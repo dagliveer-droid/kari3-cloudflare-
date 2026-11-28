@@ -1,5 +1,6 @@
 import { socket } from "../../socket";
 import { initAudio, playUiSound } from "../../audio";
+import PillButton from "../ui/PillButton";
 
 export default function GameOverOverlay({ result, roomCode, isHost, hostName, onLeaveRoom }) {
   function playAgain() {
@@ -9,94 +10,87 @@ export default function GameOverOverlay({ result, roomCode, isHost, hostName, on
   }
 
   return (
-    <div style={overlay}>
+    <div style={overlay} role="dialog" aria-modal="true" aria-labelledby="gameover-title">
       <div
-        className="soft-panel fade-up"
+        className="kaari-surface kaari-fade-up"
         style={{
           width: "min(520px, 94vw)",
           borderRadius: "32px",
-          padding: "2rem",
+          padding: "clamp(1.5rem, 4vw, 2.2rem)",
           display: "grid",
-          gap: "1rem",
-          background: "rgba(255,251,247,0.96)",
+          gap: "1.1rem",
           textAlign: "center",
+          borderColor: result.bidWon ? "rgba(212, 175, 55, 0.65)" : "rgba(224, 109, 83, 0.5)",
         }}
       >
         <div style={{ display: "grid", gap: "0.35rem" }}>
-          <h2 style={{ fontFamily: '"Fraunces", serif', fontSize: "2rem", color: result.bidWon ? "#7b9a7e" : "#b87474" }}>
+          <div style={{ color: "var(--kaari-gold)", fontSize: "0.75rem", letterSpacing: "0.2em", textTransform: "uppercase", fontWeight: 700 }}>
+            Round Complete
+          </div>
+          <h2
+            id="gameover-title"
+            style={{
+              fontFamily: "var(--kaari-font-display)",
+              fontSize: "2.1rem",
+              color: result.bidWon ? "var(--kaari-champagne)" : "#FFB3A2",
+            }}
+          >
             {result.bidWon ? "Bid Team Wins" : "Bid Team Falls Short"}
           </h2>
-          <p style={{ color: "var(--muted)", lineHeight: 1.65 }}>{result.message}</p>
+          <p style={{ color: "var(--kaari-muted)", lineHeight: 1.55, fontSize: "0.94rem" }}>{result.message}</p>
         </div>
 
-        <div style={{ display: "grid", gap: "0.65rem" }}>
+        <div style={{ display: "grid", gap: "0.55rem" }}>
           {[
-            { label: "Bid Amount", value: result.bidAmount, color: "var(--accent)" },
-            { label: "Bid Team Score", value: result.bidTeamScore, color: "#7b9a7e" },
-            { label: "Opp Team Score", value: result.oppTeamScore, color: "#b87474" },
-            { label: "Bid Team", value: result.bidTeam.join(", "), color: "var(--text)" },
-            { label: "Opp Team", value: result.oppTeam.join(", "), color: "var(--text)" },
+            { label: "Bid Amount", value: result.bidAmount, color: "var(--kaari-gold)" },
+            { label: "Bid Team Score", value: result.bidTeamScore, color: "#A7DFBA" },
+            { label: "Opp Team Score", value: result.oppTeamScore, color: "#FFB3A2" },
+            { label: "Bid Team", value: result.bidTeam.join(", "), color: "var(--kaari-ivory)" },
+            { label: "Opp Team", value: result.oppTeam.join(", "), color: "var(--kaari-ivory)" },
           ].map(row => (
             <div
               key={row.label}
-              className="soft-panel"
               style={{
-                borderRadius: "18px",
-                padding: "0.8rem 0.95rem",
-                background: "rgba(255,255,255,0.72)",
+                borderRadius: "16px",
+                padding: "0.75rem 1rem",
+                background: "rgba(28, 10, 16, 0.72)",
+                border: "1px solid rgba(212, 175, 55, 0.18)",
                 display: "flex",
                 justifyContent: "space-between",
                 gap: "0.8rem",
                 textAlign: "left",
+                fontSize: "0.9rem",
               }}
             >
-              <span style={{ color: "var(--muted)" }}>{row.label}</span>
-              <span style={{ color: row.color, fontWeight: 700 }}>{row.value}</span>
+              <span style={{ color: "var(--kaari-muted)" }}>{row.label}</span>
+              <span style={{ color: row.color, fontWeight: 700, textAlign: "right" }}>{row.value}</span>
             </div>
           ))}
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.75rem" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.75rem", marginTop: "0.25rem" }}>
           {isHost ? (
-            <button
-              className="soft-button"
-              onClick={playAgain}
-              style={{
-                background: "linear-gradient(135deg, #e6a590, #d88f7a)",
-                color: "white",
-                minWidth: "240px",
-              }}
-            >
+            <PillButton variant="gold" onClick={playAgain} style={{ minWidth: "240px" }}>
               Play Again (Waiting Room)
-            </button>
+            </PillButton>
           ) : (
             <div
-              className="soft-panel"
               style={{
                 borderRadius: "999px",
-                padding: "0.75rem 1.2rem",
-                background: "rgba(255,252,247,0.85)",
-                color: "var(--muted)",
-                fontSize: "0.9rem",
+                padding: "0.7rem 1.2rem",
+                background: "rgba(28, 10, 16, 0.7)",
+                border: "1px solid rgba(212, 175, 55, 0.2)",
+                color: "var(--kaari-muted)",
+                fontSize: "0.88rem",
               }}
             >
-              Waiting for {hostName} to start the next waiting room...
+              Waiting for {hostName} to reopen the waiting room...
             </div>
           )}
 
-          <button
-            className="soft-button"
-            onClick={onLeaveRoom}
-            style={{
-              padding: "0.55rem 1.2rem",
-              background: "rgba(216,139,139,0.12)",
-              border: "1px solid rgba(216,139,139,0.2)",
-              color: "#af6666",
-              fontSize: "0.88rem",
-            }}
-          >
+          <PillButton variant="danger" onClick={onLeaveRoom}>
             Leave Room
-          </button>
+          </PillButton>
         </div>
       </div>
     </div>
@@ -106,8 +100,8 @@ export default function GameOverOverlay({ result, roomCode, isHost, hostName, on
 const overlay = {
   position: "fixed",
   inset: 0,
-  background: "rgba(242,233,223,0.64)",
-  backdropFilter: "blur(12px)",
+  background: "rgba(18, 5, 10, 0.78)",
+  backdropFilter: "blur(10px)",
   display: "grid",
   placeItems: "center",
   zIndex: 200,

@@ -327,56 +327,55 @@ export default function App() {
       {showRules && <RulesOverlay onClose={() => setShowRules(false)} />}
       {bannerMessage && (
         <div
-          className="soft-panel fade-up"
+          role="status"
+          className="kaari-surface kaari-fade-up"
           style={{
             position: "fixed",
-            top: connectionTrouble ? "3.8rem" : "1rem",
+            top: connectionTrouble ? "4rem" : "1rem",
             left: "50%",
             transform: "translateX(-50%)",
             zIndex: 9999,
-            background: "rgba(84,68,60,0.95)",
-            borderColor: "rgba(117,96,84,0.3)",
-            color: "#fff",
-            padding: "0.6rem 1.4rem",
+            borderColor: "rgba(212, 175, 55, 0.5)",
+            color: "var(--kaari-ivory)",
+            padding: "0.6rem 1.35rem",
             borderRadius: "999px",
             fontSize: "0.85rem",
             fontWeight: 700,
-            boxShadow: "0 10px 30px rgba(84,68,60,0.25)",
             pointerEvents: "none",
             display: "flex",
             alignItems: "center",
             gap: "0.5rem",
-            transition: "top 0.2s ease"
+            transition: "top 180ms ease",
           }}
         >
-          <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent)" }} />
+          <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--kaari-gold)" }} />
           {bannerMessage}
         </div>
       )}
       {connectionTrouble && (
         <div
-          className="soft-panel fade-up"
+          role="alert"
+          className="kaari-surface kaari-fade-up"
           style={{
             position: "fixed",
             top: "1rem",
             left: "50%",
             transform: "translateX(-50%)",
             zIndex: 9999,
-            background: "rgba(216,139,139,0.95)",
-            borderColor: "rgba(216,139,139,0.3)",
-            color: "#fff",
-            padding: "0.6rem 1.4rem",
+            background: "rgba(224, 109, 83, 0.92)",
+            borderColor: "rgba(255, 179, 162, 0.5)",
+            color: "var(--kaari-ivory)",
+            padding: "0.6rem 1.35rem",
             borderRadius: "999px",
             fontSize: "0.85rem",
             fontWeight: 700,
-            boxShadow: "0 10px 30px rgba(216,139,139,0.3)",
             pointerEvents: "none",
             display: "flex",
             alignItems: "center",
-            gap: "0.5rem"
+            gap: "0.5rem",
           }}
         >
-          <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "#fff", animation: "pulse 1.2s infinite ease-in-out" }} />
+          <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--kaari-ivory)" }} />
           Connection trouble — retrying...
         </div>
       )}

@@ -1,8 +1,16 @@
 import { useState, useEffect } from "react";
 import { socket } from "../socket";
 import { initAudio, playUiSound } from "../audio";
+import PillButton from "../components/ui/PillButton";
 
-export default function Lobby({ onNameChange, savedSession, onResumeSavedRoom, onClearSession, initialRoomCode, onOpenRules }) {
+export default function Lobby({
+  onNameChange,
+  savedSession,
+  onResumeSavedRoom,
+  onClearSession,
+  initialRoomCode,
+  onOpenRules,
+}) {
   const [name, setName] = useState("");
   const [code, setCode] = useState(initialRoomCode || "");
   const [error, setError] = useState("");
@@ -65,293 +73,237 @@ export default function Lobby({ onNameChange, savedSession, onResumeSavedRoom, o
   }
 
   return (
-    <div
-      className="soft-shell"
+    <main
       style={{
         minHeight: "100vh",
         display: "grid",
         placeItems: "center",
-        padding: "2rem",
+        padding: "2rem 1.25rem",
+        position: "relative",
+        overflow: "hidden",
       }}
     >
+      {/* Decorative tilted ivory card silhouettes */}
       <div
-        className="fade-up"
+        aria-hidden="true"
+        className="kaari-deco-card"
+        style={{ top: "10%", left: "max(4%, calc(50% - 380px))", transform: "rotate(-14deg)" }}
+      />
+      <div
+        aria-hidden="true"
+        className="kaari-deco-card"
+        style={{ bottom: "11%", right: "max(4%, calc(50% - 370px))", transform: "rotate(12deg)" }}
+      />
+      <div
+        aria-hidden="true"
+        className="kaari-deco-card"
+        style={{ top: "24%", right: "max(6%, calc(50% - 330px))", width: "92px", height: "130px", transform: "rotate(22deg)", opacity: 0.55 }}
+      />
+
+      <div
+        className="kaari-fade-up"
         style={{
-          width: "min(1020px, 100%)",
+          width: "min(460px, 100%)",
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-          gap: "1.4rem",
-          alignItems: "stretch",
+          gap: "1.5rem",
+          position: "relative",
+          zIndex: 2,
         }}
       >
-        <div
-          className="soft-panel paper-grain"
-          style={{
-            borderRadius: "34px",
-            padding: "clamp(2rem, 5vw, 4rem)",
-            minHeight: "min(74vh, 760px)",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            background:
-              "linear-gradient(145deg, rgba(255,252,247,0.9), rgba(247,239,231,0.84))",
-          }}
-        >
-          <div style={{ display: "grid", gap: "1.25rem" }}>
-            <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.55rem",
-                  padding: "0.45rem 0.8rem",
-                  borderRadius: "999px",
-                  background: "rgba(255,255,255,0.55)",
-                  border: "1px solid rgba(117,96,84,0.1)",
-                  color: "var(--muted)",
-                  fontSize: "0.76rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                }}
-              >
-                Table Ready
-              </div>
-              <button
-                type="button"
-                className="soft-button"
-                onClick={onOpenRules}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.4rem",
-                  padding: "0.45rem 0.85rem",
-                  borderRadius: "999px",
-                  background: "rgba(255,255,255,0.72)",
-                  border: "1px solid rgba(117,96,84,0.14)",
-                  color: "var(--text)",
-                  fontSize: "0.76rem",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                📖 Game Rules
-              </button>
-            </div>
-
-            <div style={{ display: "grid", gap: "0.85rem" }}>
-              <h1
-                style={{
-                  fontFamily: '"Fraunces", serif',
-                  fontSize: "clamp(3rem, 8vw, 6rem)",
-                  lineHeight: 0.92,
-                  fontWeight: 700,
-                  color: "var(--text)",
-                  letterSpacing: "-0.04em",
-                }}
-              >
-                Kaari 3
-              </h1>
-              <p
-                style={{
-                  maxWidth: "34rem",
-                  fontSize: "1.03rem",
-                  lineHeight: 1.75,
-                  color: "var(--muted)",
-                }}
-              >
-                A softer card table for a sharp game. Create a room, bring your group in, and let the bidding,
-                hidden partners, and tricks do the talking.
-              </p>
-            </div>
-          </div>
-
+        <header style={{ textAlign: "center", display: "grid", gap: "0.45rem" }}>
           <div
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-              gap: "0.9rem",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "0.5rem",
+              color: "var(--kaari-gold)",
+              fontSize: "0.78rem",
+              letterSpacing: "0.24em",
+              textTransform: "uppercase",
+              fontWeight: 700,
             }}
           >
-            {[
-              { label: "Players", value: "5-11" },
-              { label: "Modes", value: "1-2 Decks" },
-              { label: "Style", value: "Live Room" },
-            ].map(item => (
-              <div
-                key={item.label}
-                className="soft-panel"
-                style={{
-                  borderRadius: "24px",
-                  padding: "1rem 1.1rem",
-                  background: "rgba(255,255,255,0.5)",
-                }}
-              >
-                <div style={{ fontSize: "0.72rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                  {item.label}
-                </div>
-                <div style={{ marginTop: "0.45rem", fontFamily: '"Fraunces", serif', fontSize: "1.15rem", color: "var(--text)" }}>
-                  {item.value}
-                </div>
-              </div>
-            ))}
+            <span>♠</span>
+            <span>Evening Table</span>
+            <span>♥</span>
           </div>
-        </div>
+          <h1
+            className="kaari-brand-title"
+            style={{
+              fontSize: "clamp(2.5rem, 7vw, 3.6rem)",
+              lineHeight: 1.05,
+            }}
+          >
+            KAARI 3
+          </h1>
+          <p style={{ color: "var(--kaari-muted)", fontSize: "0.98rem" }}>
+            A quick card game for sharp tables
+          </p>
+        </header>
 
-        <div
-          className="soft-panel fade-up"
+        <section
+          className="kaari-surface"
           style={{
-            borderRadius: "34px",
-            padding: "2rem",
-            background: "linear-gradient(180deg, rgba(255,252,247,0.96), rgba(250,245,240,0.92))",
-            display: "flex",
-            flexDirection: "column",
-            gap: "1.1rem",
-            justifyContent: "center",
+            padding: "clamp(1.4rem, 4vw, 2rem)",
+            display: "grid",
+            gap: "1rem",
           }}
         >
           {savedSession?.roomCode && savedSession?.playerId ? (
             <>
-              <div style={{ display: "grid", gap: "0.4rem" }}>
-                <div style={{ color: "var(--muted)", fontSize: "0.78rem", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700 }}>
-                  Active Table Found
+              <div style={{ display: "grid", gap: "0.25rem", textAlign: "center" }}>
+                <div
+                  style={{
+                    color: "var(--kaari-champagne)",
+                    fontSize: "0.75rem",
+                    letterSpacing: "0.14em",
+                    textTransform: "uppercase",
+                    fontWeight: 700,
+                  }}
+                >
+                  Seat Reserved
                 </div>
-                <div style={{ fontFamily: '"Fraunces", serif', fontSize: "2rem", color: "var(--text)" }}>
-                  Resume your seat
-                </div>
+                <h2
+                  style={{
+                    fontFamily: "var(--kaari-font-display)",
+                    fontSize: "1.65rem",
+                    color: "var(--kaari-ivory)",
+                  }}
+                >
+                  Resume your table
+                </h2>
+                <p style={{ color: "var(--kaari-muted)", fontSize: "0.92rem", marginTop: "0.25rem" }}>
+                  <strong style={{ color: "var(--kaari-ivory)" }}>{savedSession.name || "Player"}</strong> in room{" "}
+                  <strong style={{ color: "var(--kaari-gold)", letterSpacing: "0.08em" }}>{savedSession.roomCode}</strong>
+                </p>
               </div>
 
-              <div
-                className="soft-panel"
-                style={{
-                  borderRadius: "20px",
-                  padding: "1rem",
-                  background: "rgba(255,255,255,0.72)",
-                  display: "grid",
-                  gap: "0.7rem",
-                }}
-              >
-                <div style={{ color: "var(--text)", fontSize: "1.05rem" }}>
-                  <strong>{savedSession.name || "Player"}</strong> in room <strong>{savedSession.roomCode}</strong>
-                </div>
-                
-                <button
-                  className="soft-button"
-                  style={{
-                    background: "linear-gradient(135deg, #e6a590, #d88f7a)",
-                    color: "white",
-                  }}
-                  onClick={onResumeSavedRoom}
-                >
-                  Resume Game
-                </button>
+              <PillButton variant="gold" onClick={onResumeSavedRoom} style={{ width: "100%" }}>
+                Resume Table
+              </PillButton>
 
-                <button
-                  className="soft-button"
-                  style={{
-                    background: "rgba(216,139,139,0.12)",
-                    borderColor: "rgba(216,139,139,0.2)",
-                    color: "#af6666",
-                  }}
-                  onClick={onClearSession}
-                >
-                  Join a different room
-                </button>
-              </div>
+              <PillButton variant="danger" onClick={onClearSession} style={{ width: "100%" }}>
+                Join a different table
+              </PillButton>
             </>
           ) : (
             <>
-              <div style={{ display: "grid", gap: "0.4rem" }}>
-                <div style={{ color: "var(--muted)", fontSize: "0.78rem", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700 }}>
-                  Enter Table
-                </div>
-                <div style={{ fontFamily: '"Fraunces", serif', fontSize: "2rem", color: "var(--text)" }}>
-                  Start with your name
-                </div>
+              <div style={{ display: "grid", gap: "0.45rem" }}>
+                <label
+                  htmlFor="kaari-player-name"
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                    color: "var(--kaari-champagne)",
+                    paddingLeft: "0.5rem",
+                  }}
+                >
+                  Player Name
+                </label>
+                <input
+                  id="kaari-player-name"
+                  className="kaari-input"
+                  placeholder="Enter your name"
+                  maxLength={16}
+                  value={name}
+                  disabled={loading}
+                  onChange={event => handleNameChange(event.target.value)}
+                  onKeyDown={event => event.key === "Enter" && createRoom()}
+                />
               </div>
-
-              <input
-                style={{ ...input, opacity: loading ? 0.6 : 1 }}
-                placeholder="Your name"
-                maxLength={16}
-                value={name}
-                disabled={loading}
-                onChange={event => handleNameChange(event.target.value)}
-                onKeyDown={event => event.key === "Enter" && createRoom()}
-              />
 
               {error && (
                 <div
+                  role="alert"
                   style={{
-                    color: "#b36d6d",
-                    background: "rgba(216,139,139,0.12)",
-                    border: "1px solid rgba(216,139,139,0.2)",
-                    borderRadius: "18px",
-                    padding: "0.8rem 0.95rem",
-                    fontSize: "0.9rem",
+                    color: "#FFB3A2",
+                    background: "rgba(224, 109, 83, 0.16)",
+                    border: "1px solid rgba(224, 109, 83, 0.45)",
+                    borderRadius: "16px",
+                    padding: "0.75rem 1rem",
+                    fontSize: "0.88rem",
+                    fontWeight: 600,
                   }}
                 >
                   {error}
                 </div>
               )}
 
-              <button
-                className="soft-button"
-                style={{
-                  background: loading ? "rgba(138,118,107,0.18)" : "linear-gradient(135deg, #e6a590, #d88f7a)",
-                  color: loading ? "var(--muted)" : "white",
-                  cursor: loading ? "not-allowed" : "pointer",
-                }}
+              <PillButton
+                variant="gold"
                 disabled={loading}
                 onClick={createRoom}
+                style={{ width: "100%" }}
               >
-                {loading ? "Creating..." : "Create Room"}
-              </button>
+                {loading ? "Opening Table..." : "Create Table"}
+              </PillButton>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.8rem", color: "var(--muted)", fontSize: "0.82rem" }}>
-                <div style={{ flex: 1, height: "1px", background: "rgba(117,96,84,0.15)" }} />
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.8rem",
+                  color: "var(--kaari-muted)",
+                  fontSize: "0.8rem",
+                  margin: "0.2rem 0",
+                }}
+              >
+                <div style={{ flex: 1, height: "1px", background: "var(--kaari-gold-hairline)" }} />
                 <span>or join an existing table</span>
-                <div style={{ flex: 1, height: "1px", background: "rgba(117,96,84,0.15)" }} />
+                <div style={{ flex: 1, height: "1px", background: "var(--kaari-gold-hairline)" }} />
               </div>
 
-              <input
-                style={{ ...input, textTransform: "uppercase", opacity: loading ? 0.6 : 1 }}
-                placeholder="Room code"
-                maxLength={5}
-                value={code}
-                disabled={loading}
-                onChange={event => setCode(event.target.value.toUpperCase())}
-                onKeyDown={event => event.key === "Enter" && joinRoom()}
-              />
+              <div style={{ display: "grid", gap: "0.45rem" }}>
+                <label
+                  htmlFor="kaari-room-code"
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                    color: "var(--kaari-muted)",
+                    paddingLeft: "0.5rem",
+                  }}
+                >
+                  Room Code
+                </label>
+                <input
+                  id="kaari-room-code"
+                  className="kaari-input kaari-input-dark"
+                  placeholder="5-letter code"
+                  maxLength={5}
+                  value={code}
+                  disabled={loading}
+                  style={{ textTransform: "uppercase", letterSpacing: "0.18em", textAlign: "center" }}
+                  onChange={event => setCode(event.target.value.toUpperCase())}
+                  onKeyDown={event => event.key === "Enter" && joinRoom()}
+                />
+              </div>
 
-              <button
-                className="soft-button"
-                style={{
-                  background: loading ? "rgba(138,118,107,0.18)" : "rgba(255,255,255,0.72)",
-                  color: loading ? "var(--muted)" : "var(--text)",
-                  borderColor: "rgba(117,96,84,0.14)",
-                  cursor: loading ? "not-allowed" : "pointer",
-                }}
+              <PillButton
+                variant="secondary"
                 disabled={loading}
                 onClick={joinRoom}
+                style={{ width: "100%" }}
               >
-                {loading ? "Joining..." : "Join Room"}
-              </button>
+                {loading ? "Joining..." : "Join Table"}
+              </PillButton>
             </>
           )}
+        </section>
+
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+          <PillButton variant="ghost" onClick={onOpenRules} style={{ fontSize: "0.84rem", padding: "0.55rem 1.15rem" }}>
+            📖 Game Rules
+          </PillButton>
+          <span style={{ color: "var(--kaari-muted)", fontSize: "0.8rem" }}>
+            5–11 players · 1–2 decks
+          </span>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
-
-const input = {
-  width: "100%",
-  borderRadius: "20px",
-  border: "1px solid rgba(117,96,84,0.12)",
-  background: "rgba(255,255,255,0.75)",
-  padding: "1rem 1.1rem",
-  outline: "none",
-  fontSize: "1rem",
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.75)",
-};

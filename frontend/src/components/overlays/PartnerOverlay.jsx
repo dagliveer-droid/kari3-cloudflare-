@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { socket } from "../../socket";
 import Card from "../Card";
+import PillButton from "../ui/PillButton";
 import { ALL_CARDS, formatCard } from "../../constants";
 import { initAudio, playUiSound } from "../../audio";
 
@@ -34,59 +35,68 @@ export default function PartnerOverlay({ roomCode, partnerCount, maxDecks }) {
     socket.emit("choose_partners", { roomCode, cards });
   }
 
-  const summary = Object.entries(selections).map(([card, quantity]) => `${formatCard(card)} x${quantity}`).join(", ");
+  const summary = Object.entries(selections).map(([card, quantity]) => `${formatCard(card)} ×${quantity}`).join(", ");
 
   return (
-    <div style={overlay}>
+    <div style={overlay} role="dialog" aria-modal="true" aria-labelledby="partner-title">
       <div
-        className="soft-panel fade-up"
+        className="kaari-surface kaari-fade-up"
         style={{
-          width: "min(760px, 96vw)",
+          width: "min(780px, 96vw)",
           maxHeight: "92vh",
           overflow: "auto",
           borderRadius: "30px",
-          padding: "1.5rem",
+          padding: "clamp(1.2rem, 3vw, 1.75rem)",
           display: "grid",
           gap: "1rem",
-          background: "rgba(255,251,247,0.96)",
         }}
       >
         <div style={{ textAlign: "center", display: "grid", gap: "0.35rem" }}>
-          <h2 style={{ fontFamily: '"Fraunces", serif', fontSize: "2rem", color: "var(--text)" }}>Choose Partners</h2>
-          <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>
-            Pick the card calls for your hidden partners. Total selections must equal <strong>{partnerCount}</strong>.
-            {maxDecks === 2 ? " Duplicate copies are fine if they are set as quantity 2 on one card." : ""}
+          <h2 id="partner-title" style={{ fontFamily: "var(--kaari-font-display)", fontSize: "2rem", color: "var(--kaari-ivory)" }}>
+            Choose Secret Partners
+          </h2>
+          <p style={{ color: "var(--kaari-muted)", fontSize: "0.94rem", lineHeight: 1.55 }}>
+            Call <strong style={{ color: "var(--kaari-gold)" }}>{partnerCount}</strong> partner card{partnerCount > 1 ? "s" : ""}.
+            {maxDecks === 2 ? " Set quantity to 2 on one card to call both copies." : ""}
           </p>
         </div>
 
-        <div style={{ display: "grid", gap: "1rem" }}>
+        <div style={{ display: "grid", gap: "0.85rem" }}>
           {["SPADES", "HEARTS", "CLUBS", "DIAMONDS"].map(suit => (
-            <div key={suit} className="soft-panel" style={{ borderRadius: "24px", padding: "1rem", background: "rgba(255,255,255,0.72)" }}>
-              <div style={{ marginBottom: "0.8rem", color: "var(--muted)", fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 700 }}>
+            <div
+              key={suit}
+              style={{
+                borderRadius: "22px",
+                padding: "0.9rem",
+                background: "rgba(28, 10, 16, 0.65)",
+                border: "1px solid rgba(212, 175, 55, 0.2)",
+              }}
+            >
+              <div style={{ marginBottom: "0.65rem", color: "var(--kaari-champagne)", fontSize: "0.74rem", textTransform: "uppercase", letterSpacing: "0.12em", fontWeight: 700 }}>
                 {suit}
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
                 {ALL_CARDS.filter(card => card.startsWith(suit)).map(card => {
                   const quantity = selections[card] || 0;
                   return (
                     <div key={card} style={{ display: "grid", gap: "0.35rem", justifyItems: "center" }}>
                       <Card card={card} small selected={quantity > 0} onClick={() => updateQty(card, quantity === 0 ? 1 : -quantity)} />
                       <div
-                        className="soft-panel"
                         style={{
                           borderRadius: "999px",
-                          padding: "0.2rem",
+                          padding: "0.18rem 0.25rem",
                           display: "flex",
                           alignItems: "center",
                           gap: "0.2rem",
-                          background: "rgba(255,251,247,0.96)",
+                          background: "rgba(45, 17, 27, 0.95)",
+                          border: "1px solid rgba(212, 175, 55, 0.25)",
                         }}
                       >
-                        <button style={qtyBtn} onClick={() => updateQty(card, -1)}>-</button>
-                        <span style={{ minWidth: "18px", textAlign: "center", color: quantity > 0 ? "var(--accent)" : "var(--muted)", fontWeight: 700 }}>
+                        <button type="button" style={qtyBtn} aria-label={`Decrease ${card}`} onClick={() => updateQty(card, -1)}>-</button>
+                        <span style={{ minWidth: "18px", textAlign: "center", color: quantity > 0 ? "var(--kaari-gold)" : "var(--kaari-muted)", fontWeight: 800, fontSize: "0.8rem" }}>
                           {quantity}
                         </span>
-                        <button style={qtyBtn} onClick={() => updateQty(card, 1)}>+</button>
+                        <button type="button" style={qtyBtn} aria-label={`Increase ${card}`} onClick={() => updateQty(card, 1)}>+</button>
                       </div>
                     </div>
                   );
@@ -97,35 +107,32 @@ export default function PartnerOverlay({ roomCode, partnerCount, maxDecks }) {
         </div>
 
         <div
-          className="soft-panel"
           style={{
-            borderRadius: "22px",
-            padding: "1rem",
-            background: "rgba(255,247,242,0.9)",
-            color: "var(--text)",
+            borderRadius: "20px",
+            padding: "0.9rem 1.1rem",
+            background: "rgba(28, 10, 16, 0.78)",
+            border: "1px solid var(--kaari-gold-hairline)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.8rem",
+            flexWrap: "wrap",
           }}
         >
-          <div style={{ fontWeight: 700 }}>Selected</div>
-          <div style={{ marginTop: "0.3rem", color: "var(--muted)", lineHeight: 1.6 }}>
-            {summary || "None yet"} ({totalSelected}/{partnerCount})
+          <div>
+            <div style={{ fontWeight: 700, color: "var(--kaari-champagne)", fontSize: "0.82rem" }}>Selected Partners</div>
+            <div style={{ color: "var(--kaari-ivory)", fontSize: "0.92rem" }}>
+              {summary || "None yet"} ({totalSelected}/{partnerCount})
+            </div>
           </div>
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "center" }}>
-          <button
-            className="soft-button"
+          <PillButton
+            variant="gold"
             onClick={confirm}
             disabled={submitting || totalSelected !== partnerCount}
-            style={{
-              minWidth: "220px",
-              background: (submitting || totalSelected !== partnerCount) ? "rgba(138,118,107,0.18)" : "linear-gradient(135deg, #e6a590, #d88f7a)",
-              color: (submitting || totalSelected !== partnerCount) ? "var(--muted)" : "white",
-              cursor: (submitting || totalSelected !== partnerCount) ? "not-allowed" : "pointer",
-              opacity: (submitting || totalSelected !== partnerCount) ? 0.7 : 1,
-            }}
+            style={{ minWidth: "200px" }}
           >
             Confirm Partners
-          </button>
+          </PillButton>
         </div>
       </div>
     </div>
@@ -135,8 +142,8 @@ export default function PartnerOverlay({ roomCode, partnerCount, maxDecks }) {
 const overlay = {
   position: "fixed",
   inset: 0,
-  background: "rgba(242,233,223,0.6)",
-  backdropFilter: "blur(10px)",
+  background: "rgba(18, 5, 10, 0.76)",
+  backdropFilter: "blur(8px)",
   display: "grid",
   placeItems: "center",
   zIndex: 100,
@@ -144,12 +151,12 @@ const overlay = {
 };
 
 const qtyBtn = {
-  width: "24px",
-  height: "24px",
+  width: "26px",
+  height: "26px",
   borderRadius: "999px",
-  border: "1px solid rgba(117,96,84,0.12)",
-  background: "rgba(255,255,255,0.8)",
-  color: "var(--text)",
+  border: "1px solid rgba(212, 175, 55, 0.28)",
+  background: "rgba(28, 10, 16, 0.9)",
+  color: "var(--kaari-ivory)",
   cursor: "pointer",
   fontWeight: 700,
 };

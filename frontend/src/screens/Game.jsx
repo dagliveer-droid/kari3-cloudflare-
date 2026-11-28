@@ -5,9 +5,14 @@ import BidOverlay from "../components/overlays/BidOverlay";
 import TrumpOverlay from "../components/overlays/TrumpOverlay";
 import PartnerOverlay from "../components/overlays/PartnerOverlay";
 import GameOverOverlay from "../components/overlays/GameOverOverlay";
+import PillButton from "../components/ui/PillButton";
+import StatusBadge from "../components/ui/StatusBadge";
+import PlayerBadge from "../components/ui/PlayerBadge";
 import { SUIT_NAMES, formatCard } from "../constants";
 import { initAudio, playUiSound } from "../audio";
 import { preloadCards } from "../preloadCards";
+
+const TRICK_ROTATIONS = [-5.5, 2.5, -2, 5.5, -4, 3.5, -3, 4.5, -1.5, 3, -4.5];
 
 export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoom, onOpenRules }) {
   const [selectedCard, setSelectedCard] = useState(null);
@@ -15,14 +20,19 @@ export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoo
   const [trickCards, setTrickCards] = useState([]);
   const [countdown, setCountdown] = useState(null);
   const [log, setLog] = useState([]);
+  const [playingAtRevision, setPlayingAtRevision] = useState(null);
+  const [reconnectedToast, setReconnectedToast] = useState(false);
   const trickTimeoutRef = useRef(null);
+  const toastTimerRef = useRef(null);
+  const prevPausedRef = useRef(Boolean(state.paused));
+  const isPlayingCard = playingAtRevision !== null && playingAtRevision === state.revision;
 
   useEffect(() => {
     preloadCards();
   }, []);
 
   function addLog(message) {
-    setLog(prev => [...prev.slice(-5), message]);
+    setLog(prev => [...prev.slice(-4), message]);
   }
 
   useEffect(() => {
@@ -81,6 +91,14 @@ export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoo
 
     const handleViewingCountdown = ({ seconds }) => setCountdown(seconds);
     const handleGameOver = () => playUiSound("gameover");
+    const handleRoomStateToast = next => {
+      if (prevPausedRef.current && !next.paused && next.phase !== "waiting" && next.phase !== "gameover") {
+        setReconnectedToast(true);
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setReconnectedToast(false), 2600);
+      }
+      prevPausedRef.current = Boolean(next.paused);
+    };
 
     socket.on("select_trump", handleSelectTrump);
     socket.on("select_partners", handleSelectPartners);
@@ -94,12 +112,14 @@ export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoo
     socket.on("player_left", handlePlayerLeft);
     socket.on("viewing_countdown", handleViewingCountdown);
     socket.on("game_over", handleGameOver);
+    socket.on("room_state", handleRoomStateToast);
 
     return () => {
       if (trickTimeoutRef.current) {
         clearTimeout(trickTimeoutRef.current);
         trickTimeoutRef.current = null;
       }
+      clearTimeout(toastTimerRef.current);
       socket.off("select_trump", handleSelectTrump);
       socket.off("select_partners", handleSelectPartners);
       socket.off("partners_set", handlePartnersSet);
@@ -112,20 +132,15 @@ export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoo
       socket.off("player_left", handlePlayerLeft);
       socket.off("viewing_countdown", handleViewingCountdown);
       socket.off("game_over", handleGameOver);
+      socket.off("room_state", handleRoomStateToast);
     };
   }, []);
-
-  const [isPlayingCard, setIsPlayingCard] = useState(false);
-
-  useEffect(() => {
-    setIsPlayingCard(false);
-  }, [state]);
 
   function handleCardClick(card, idx) {
     if (isPlayingCard || !isMyTurn) return;
     initAudio();
     if (selectedCard === card && selectedCardIdx === idx) {
-      setIsPlayingCard(true);
+      setPlayingAtRevision(state.revision ?? 0);
       socket.emit("play_card", { roomCode, card });
       setSelectedCard(null);
       setSelectedCardIdx(null);
@@ -136,7 +151,7 @@ export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoo
   }
 
   const isMyTurn = state.currentTurn === myId && state.phase === "playing" && !state.paused;
-  const trump = state.trump ? SUIT_NAMES[state.trump] : state.phase === "playing" ? "No Trump" : "-";
+  const trump = state.trump ? SUIT_NAMES[state.trump] : state.phase === "playing" ? "No Trump" : "—";
   const otherPlayers = (state.players || []).filter(player => player.id !== myId);
   const isSelectedCardValid = selectedCardIdx !== null && myHand[selectedCardIdx] === selectedCard;
   const showTrump = state.phase === "trump" && state.highestBidder === myId;
@@ -147,449 +162,492 @@ export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoo
   };
 
   const bidderNameVal = state.highestBidder
-    ? (state.players?.find(p => p.id === state.highestBidder)?.name || "-")
-    : "-";
+    ? (state.players?.find(p => p.id === state.highestBidder)?.name || "—")
+    : "—";
 
-  const headerItems = [
+  const hudItems = [
     { label: "Room", value: roomCode },
     { label: "Bidder", value: bidderNameVal },
-    { label: "Bid", value: state.highestBid || "-" },
+    { label: "Bid", value: state.highestBid || "—" },
     { label: "Trump", value: trump },
-    { label: "Phase", value: state.phase || "-" },
+    { label: "Phase", value: state.phase || "—" },
   ];
 
+  const partnerTrackers = Object.entries(state.partnerCardTracker || {});
+
   return (
-    <div
-      className="soft-shell"
+    <main
       style={{
         minHeight: "100vh",
-        padding: "1rem",
-        paddingBottom: state.phase === "bidding" ? "8.5rem" : "1rem",
+        padding: "0.75rem",
+        paddingBottom: state.phase === "bidding" ? "7.5rem" : "1rem",
+        display: "flex",
+        flexDirection: "column",
+        gap: "0.75rem",
+        maxWidth: "1260px",
+        margin: "0 auto",
       }}
     >
-      <div
-        className="table-surface fade-up"
+      {/* Top HUD Bar */}
+      <header
+        className="kaari-surface"
         style={{
-          maxWidth: "1240px",
-          margin: "0 auto",
-          minHeight: "calc(100vh - 2rem)",
-          borderRadius: "34px",
-          padding: "1rem",
-          background:
-            "linear-gradient(180deg, rgba(255,249,243,0.75), rgba(242,233,223,0.82))",
-          border: "1px solid rgba(117,96,84,0.1)",
-          boxShadow: "0 24px 80px rgba(123,98,85,0.15)",
-          display: "grid",
-          gap: "0.9rem",
-          position: "relative",
+          borderRadius: "24px",
+          padding: "0.7rem 1rem",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "0.75rem",
+          flexWrap: "wrap",
         }}
       >
-        {state.phase === "viewing" && (
-          <div
-            className="soft-panel fade-up"
-            style={{
-              borderRadius: "20px",
-              padding: "0.9rem 1.1rem",
-              textAlign: "center",
-              background: "rgba(255,252,247,0.92)",
-              color: "var(--text)",
-              fontWeight: 700,
-            }}
+        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+          <span
+            className="kaari-brand-title"
+            style={{ fontSize: "1.1rem", letterSpacing: "0.14em", marginRight: "0.35rem", color: "var(--kaari-gold)" }}
           >
-            Study your cards. Bidding starts in <span style={{ color: "var(--accent)" }}>{countdown !== null ? `${countdown}s` : "..."}</span>
-          </div>
-        )}
+            KAARI 3
+          </span>
 
-        {state.paused && (
-          <div
-            className="soft-panel fade-up"
-            style={{
-              borderRadius: "20px",
-              padding: "0.9rem 1.1rem",
-              background: "rgba(216,139,139,0.12)",
-              borderColor: "rgba(216,139,139,0.2)",
-              color: "#9d6363",
-              textAlign: "center",
-              fontWeight: 600,
-              display: "grid",
-              gap: "0.6rem",
-            }}
-          >
-            <div>{state.pauseReason || "Game is paused while a player reconnects"}</div>
-            {state.hostId === myId && !state.gameOver && (
-              <div style={{ display: "flex", justifyContent: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                {(state.players || [])
-                  .filter((p) => p.connected === false)
-                  .map((p) => (
-                    <button
-                      key={p.id}
-                      className="soft-button"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `End this game, kick ${p.name}, and return everyone to a new waiting room?`
-                          )
-                        ) {
-                          socket.emit("end_game_and_remove_player", {
-                            roomCode,
-                            targetPlayerId: p.id,
-                          });
-                        }
-                      }}
-                      style={{
-                        padding: "0.4rem 0.85rem",
-                        borderRadius: "999px",
-                        background: "rgba(216,139,139,0.22)",
-                        border: "1px solid rgba(175,102,102,0.35)",
-                        color: "#8f4949",
-                        fontSize: "0.78rem",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Kick {p.name} &amp; New Lobby
-                    </button>
-                  ))}
-              </div>
-            )}
-          </div>
-        )}
+          {hudItems.map(item => (
+            <div
+              key={item.label}
+              style={{
+                padding: "0.35rem 0.7rem",
+                borderRadius: "14px",
+                background: "rgba(28, 10, 16, 0.75)",
+                border: "1px solid rgba(212, 175, 55, 0.2)",
+                display: "flex",
+                alignItems: "baseline",
+                gap: "0.4rem",
+              }}
+            >
+              <span style={{ fontSize: "0.66rem", color: "var(--kaari-muted)", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>
+                {item.label}
+              </span>
+              <span style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--kaari-ivory)", textTransform: item.label === "Phase" ? "capitalize" : "none" }}>
+                {item.value}
+              </span>
+            </div>
+          ))}
 
-        {state.phase === "bidding" && <BidOverlay state={state} roomCode={roomCode} myId={myId} />}
-        {showTrump && state.highestBidder === myId && <TrumpOverlay roomCode={roomCode} />}
-        {showPartner && state.highestBidder === myId && (
-          <PartnerOverlay roomCode={roomCode} partnerCount={partnerInfo.count} maxDecks={partnerInfo.decks} />
-        )}
-        {state.gameOver && state.gameResult && (
-          <GameOverOverlay
-            result={state.gameResult}
-            roomCode={roomCode}
-            isHost={Boolean(myId && state.hostId === myId)}
-            hostName={state.players?.find(player => player.id === state.hostId)?.name || "Host"}
-            onLeaveRoom={onLeaveRoom}
-          />
-        )}
-
-        <div
-          className="soft-panel paper-grain"
-          style={{
-            borderRadius: "24px",
-            padding: "1rem 1.2rem",
-            background: "rgba(255,252,247,0.86)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "0.8rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "center" }}>
-            <div style={{ display: "flex", gap: "0.7rem", flexWrap: "wrap" }}>
-              {headerItems.map(item => (
-                <div
-                  key={item.label}
+          {partnerTrackers.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.45rem",
+                padding: "0.28rem 0.65rem",
+                borderRadius: "14px",
+                background: "rgba(212, 175, 55, 0.1)",
+                border: "1px solid rgba(212, 175, 55, 0.3)",
+              }}
+            >
+              <span style={{ fontSize: "0.68rem", color: "var(--kaari-champagne)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                Partners
+              </span>
+              {partnerTrackers.map(([card, tracker]) => (
+                <span
+                  key={card}
                   style={{
-                    padding: "0.55rem 0.85rem",
-                    borderRadius: "16px",
-                    background: "rgba(255,255,255,0.68)",
-                    border: "1px solid rgba(117,96,84,0.09)",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    padding: "0.15rem 0.5rem",
+                    borderRadius: "999px",
+                    background: tracker.revealed >= tracker.needed ? "rgba(111, 168, 132, 0.25)" : "rgba(250, 244, 234, 0.12)",
+                    color: tracker.revealed >= tracker.needed ? "#A7DFBA" : "var(--kaari-ivory)",
                   }}
                 >
-                  <div style={{ fontSize: "0.68rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>
-                    {item.label}
-                  </div>
-                  <div style={{ marginTop: "0.2rem", color: "var(--text)", fontWeight: 700 }}>
-                    {item.value}
-                  </div>
-                </div>
+                  {formatCard(card)} {tracker.revealed}/{tracker.needed}
+                </span>
               ))}
             </div>
+          )}
+        </div>
 
-            {state.partnerCardTracker && Object.keys(state.partnerCardTracker).length > 0 && (
-              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", paddingLeft: "0.75rem", borderLeft: "1px solid rgba(117,96,84,0.15)" }}>
-                <div style={{ fontSize: "0.68rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>
-                  Called
-                </div>
-                <div style={{ display: "flex", gap: "0.7rem", alignItems: "center" }}>
-                  {Object.entries(state.partnerCardTracker).map(([card, tracker]) => (
-                    <div key={card} style={{ position: "relative", display: "inline-flex", paddingRight: "4px" }}>
-                      <Card card={card} small disabled />
-                      <span
-                        className="status-pill"
-                        style={{
-                          position: "absolute",
-                          bottom: "-4px",
-                          right: "-8px",
-                          background: "var(--paper-strong)",
-                          border: "1px solid rgba(117,96,84,0.16)",
-                          fontSize: "0.68rem",
-                          padding: "0.15rem 0.4rem",
-                          borderRadius: "8px",
-                          boxShadow: "0 2px 8px rgba(123,98,85,0.12)",
-                          color: tracker.revealed >= tracker.needed ? "#5a7a5d" : "#b56d58",
-                          fontWeight: 800,
-                          zIndex: 10
-                        }}
-                      >
-                        {tracker.revealed}/{tracker.needed}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+          <StatusBadge
+            tone={isMyTurn ? "terracotta" : state.paused ? "terracotta" : "muted"}
+            className={isMyTurn ? "kaari-turn-halo" : ""}
+            style={{ padding: "0.42rem 0.85rem", fontSize: "0.8rem" }}
+          >
+            {isMyTurn ? "Your turn" : state.paused ? "Paused" : "Waiting"}
+          </StatusBadge>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "0.8rem" }}>
-            <div
-              className={`status-pill ${isMyTurn ? "turn-glow" : ""}`}
-              style={{
-                background: isMyTurn ? "rgba(219,143,122,0.16)" : "rgba(138,118,107,0.12)",
-                color: isMyTurn ? "#b56d58" : "var(--muted)",
-                border: "1px solid rgba(117,96,84,0.08)",
-              }}
-            >
-              {isMyTurn ? "Your turn" : state.paused ? "Paused" : "Waiting"}
-            </div>
-            {state.hostId === myId && !state.gameOver && (
-              <button
-                className="soft-button"
-                onClick={() => {
-                  if (window.confirm("Are you sure you want to end this game for everyone at the table?")) {
-                    socket.emit("end_game", { roomCode });
-                  }
-                }}
-                style={{
-                  padding: "0.45rem 0.8rem",
-                  borderRadius: "999px",
-                  background: "rgba(216,139,139,0.18)",
-                  border: "1px solid rgba(216,139,139,0.35)",
-                  color: "#af6666",
-                  fontSize: "0.78rem",
-                  fontWeight: 700,
-                  cursor: "pointer"
-                }}
-              >
-                🛑 End Game
-              </button>
-            )}
-            <button
-              className="soft-button"
-              onClick={onOpenRules}
-              style={{
-                padding: "0.45rem 0.8rem",
-                borderRadius: "999px",
-                background: "rgba(255, 255, 255, 0.72)",
-                border: "1px solid rgba(117, 96, 84, 0.16)",
-                color: "var(--text)",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                cursor: "pointer"
-              }}
-            >
-              📖 Rules
-            </button>
-            <button
-              className="soft-button"
+          {state.hostId === myId && !state.gameOver && (
+            <PillButton
+              variant="danger"
               onClick={() => {
-                if (window.confirm("Are you sure you want to leave the active game?")) {
-                  onLeaveRoom();
+                if (window.confirm("Are you sure you want to end this game for everyone at the table?")) {
+                  socket.emit("end_game", { roomCode });
                 }
               }}
-              style={{
-                padding: "0.45rem 0.8rem",
-                borderRadius: "999px",
-                background: "rgba(216,139,139,0.12)",
-                border: "1px solid rgba(216,139,139,0.2)",
-                color: "#af6666",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                cursor: "pointer"
-              }}
+              style={{ minHeight: "36px", padding: "0.35rem 0.85rem", fontSize: "0.78rem" }}
             >
-              Exit Game
-            </button>
+              End Game
+            </PillButton>
+          )}
+
+          <PillButton
+            variant="ghost"
+            onClick={onOpenRules}
+            style={{ minHeight: "36px", padding: "0.35rem 0.85rem", fontSize: "0.78rem" }}
+          >
+            📖 Rules
+          </PillButton>
+
+          <PillButton
+            variant="danger"
+            onClick={() => {
+              if (window.confirm("Are you sure you want to leave the active game?")) {
+                onLeaveRoom();
+              }
+            }}
+            style={{ minHeight: "36px", padding: "0.35rem 0.85rem", fontSize: "0.78rem" }}
+          >
+            Exit
+          </PillButton>
+        </div>
+      </header>
+
+      {state.phase === "viewing" && (
+        <div
+          className="kaari-surface kaari-fade-up"
+          style={{
+            borderRadius: "20px",
+            padding: "0.75rem 1.1rem",
+            textAlign: "center",
+            fontWeight: 700,
+            fontSize: "0.95rem",
+            color: "var(--kaari-ivory)",
+          }}
+        >
+          Study your cards. Bidding opens in{" "}
+          <span style={{ color: "var(--kaari-gold)", fontFamily: "var(--kaari-font-display)", fontSize: "1.15rem" }}>
+            {countdown !== null ? `${countdown}s` : "..."}
+          </span>
+        </div>
+      )}
+
+      {reconnectedToast && (
+        <div
+          role="status"
+          className="kaari-fade-up"
+          style={{
+            borderRadius: "16px",
+            padding: "0.6rem 1rem",
+            textAlign: "center",
+            background: "rgba(111, 168, 132, 0.2)",
+            border: "1px solid rgba(111, 168, 132, 0.45)",
+            color: "#A7DFBA",
+            fontWeight: 700,
+            fontSize: "0.88rem",
+          }}
+        >
+          All players reconnected — table resumed
+        </div>
+      )}
+
+      {state.paused && (
+        <div
+          role="alert"
+          className="kaari-surface kaari-fade-up"
+          style={{
+            borderRadius: "24px",
+            padding: "1rem 1.25rem",
+            borderColor: "rgba(224, 109, 83, 0.55)",
+            textAlign: "center",
+            display: "grid",
+            gap: "0.7rem",
+          }}
+        >
+          <div style={{ color: "#FFB3A2", fontWeight: 700, fontSize: "0.96rem" }}>
+            {state.pauseReason || "Game is paused while a player reconnects"}
+          </div>
+          {state.hostId === myId && !state.gameOver && (
+            <div style={{ display: "flex", justifyContent: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+              {(state.players || [])
+                .filter(p => p.connected === false)
+                .map(p => (
+                  <PillButton
+                    key={p.id}
+                    variant="danger"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `End this game, kick ${p.name}, and return everyone to a new waiting room?`
+                        )
+                      ) {
+                        socket.emit("end_game_and_remove_player", {
+                          roomCode,
+                          targetPlayerId: p.id,
+                        });
+                      }
+                    }}
+                    style={{ minHeight: "38px", padding: "0.4rem 0.95rem", fontSize: "0.8rem" }}
+                  >
+                    Kick {p.name} &amp; New Lobby
+                  </PillButton>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {state.phase === "bidding" && (
+        <BidOverlay
+          key={`${state.currentBidder}-${state.highestBid}-${state.revision}`}
+          state={state}
+          roomCode={roomCode}
+          myId={myId}
+        />
+      )}
+      {showTrump && state.highestBidder === myId && <TrumpOverlay roomCode={roomCode} />}
+      {showPartner && state.highestBidder === myId && (
+        <PartnerOverlay roomCode={roomCode} partnerCount={partnerInfo.count} maxDecks={partnerInfo.decks} />
+      )}
+      {state.gameOver && state.gameResult && (
+        <GameOverOverlay
+          result={state.gameResult}
+          roomCode={roomCode}
+          isHost={Boolean(myId && state.hostId === myId)}
+          hostName={state.players?.find(player => player.id === state.hostId)?.name || "Host"}
+          onLeaveRoom={onLeaveRoom}
+        />
+      )}
+
+      {/* Velvet Oval Table Arena */}
+      <section
+        className={`kaari-arena ${state.paused ? "kaari-arena-paused" : ""}`}
+        style={{
+          padding: "clamp(1.1rem, 3vw, 2rem)",
+          display: "grid",
+          gap: "1.15rem",
+          minHeight: "360px",
+          alignContent: "space-between",
+        }}
+      >
+        {/* Faint center suit watermark */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "grid",
+            placeItems: "center",
+            pointerEvents: "none",
+            fontSize: "clamp(4rem, 12vw, 7rem)",
+            letterSpacing: "0.35em",
+            color: "rgba(212, 175, 55, 0.045)",
+            userSelect: "none",
+          }}
+        >
+          ♠ ♥ ♣ ♦
+        </div>
+
+        {/* Other Players Ring / Grid */}
+        <div
+          style={{
+            position: "relative",
+            zIndex: 2,
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.6rem",
+            justifyContent: "center",
+          }}
+        >
+          {otherPlayers.map(player => {
+            const isActive = state.currentTurn === player.id && state.phase === "playing" && !state.paused;
+            const isPartner = state.revealedPartners?.includes(player.id);
+            const isBidder = state.highestBidder === player.id;
+            const revealedCard = state.revealedPartnerCards?.[player.id];
+            const partnerText = isPartner ? (revealedCard ? `Partner (${formatCard(revealedCard)})` : "Partner") : null;
+
+            return (
+              <PlayerBadge
+                key={player.id}
+                compact
+                name={player.name}
+                isHost={player.id === state.hostId}
+                connected={player.connected !== false}
+                isActive={isActive}
+                isBidder={isBidder}
+                partnerText={partnerText}
+                score={state.scores?.[player.id] || 0}
+              />
+            );
+          })}
+        </div>
+
+        {/* Center Trick Area */}
+        <div
+          style={{
+            position: "relative",
+            zIndex: 2,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "0.85rem",
+            minHeight: "155px",
+            padding: "0.75rem 0.5rem",
+          }}
+        >
+          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>
+            <StatusBadge tone="emerald" style={{ padding: "0.38rem 0.9rem", fontSize: "0.82rem" }}>
+              Bid Team <strong>{state.teamScores?.bidTeam || 0}</strong> / {state.highestBid || "—"}
+            </StatusBadge>
+            <StatusBadge tone="terracotta" style={{ padding: "0.38rem 0.9rem", fontSize: "0.82rem" }}>
+              Opp Team <strong>{state.teamScores?.oppTeam || 0}</strong>
+            </StatusBadge>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.65rem",
+              justifyContent: "center",
+              alignItems: "center",
+              minHeight: "128px",
+            }}
+          >
+            {trickCards.length > 0 ? (
+              trickCards.map((play, index) => {
+                const playerName = state.players?.find(player => player.id === play.player)?.name || "?";
+                const rot = TRICK_ROTATIONS[index % TRICK_ROTATIONS.length];
+                return (
+                  <div
+                    key={`${play.player}-${index}`}
+                    className="kaari-fade-up"
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: "0.4rem",
+                      transform: `rotate(${rot}deg)`,
+                    }}
+                  >
+                    <Card card={play.card} small disabled />
+                    <span
+                      style={{
+                        fontSize: "0.74rem",
+                        fontWeight: 700,
+                        color: "var(--kaari-champagne)",
+                        background: "rgba(28, 10, 16, 0.85)",
+                        border: "1px solid rgba(212, 175, 55, 0.25)",
+                        borderRadius: "999px",
+                        padding: "0.15rem 0.55rem",
+                        maxWidth: "100px",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {playerName}
+                    </span>
+                  </div>
+                );
+              })
+            ) : (
+              <div style={{ color: "var(--kaari-muted)", fontStyle: "italic", fontSize: "0.92rem" }}>
+                {state.phase === "playing" ? "Play a card to start the trick" : "Waiting for the next phase"}
+              </div>
+            )}
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "0.9rem" }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.8rem", justifyContent: "center" }}>
-            {otherPlayers.map(player => {
-              const isActive = state.currentTurn === player.id && state.phase === "playing" && !state.paused;
-              const isPartner = state.revealedPartners?.includes(player.id);
-              const isBidder = state.highestBidder === player.id;
-              const revealedCard = state.revealedPartnerCards?.[player.id];
-              const partnerBadgeText = revealedCard ? `Partner (${formatCard(revealedCard)})` : "Partner";
-              return (
-                <div
-                  key={player.id}
-                  className={`soft-panel fade-up ${isActive ? "turn-glow" : ""}`}
-                  style={{
-                    borderRadius: "22px",
-                    padding: "0.95rem 1rem",
-                    minWidth: "128px",
-                    background: isActive ? "rgba(255,245,240,0.95)" : "rgba(255,252,247,0.78)",
-                    borderColor: isPartner ? "rgba(143,174,146,0.35)" : "rgba(117,96,84,0.08)",
-                    opacity: player.connected === false ? 0.56 : 1,
-                    textAlign: "center",
-                  }}
-                >
-                  <div style={{ fontFamily: '"Fraunces", serif', fontSize: "1rem", color: "var(--text)" }}>{player.name}</div>
-                  <div style={{ marginTop: "0.3rem", color: "var(--muted)", fontSize: "0.83rem" }}>
-                    {state.scores?.[player.id] || 0} pts
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "center", gap: "0.4rem", marginTop: "0.55rem", flexWrap: "wrap" }}>
-                    {player.connected === false && (
-                      <span className="status-pill" style={{ background: "rgba(216,139,139,0.14)", color: "#af6666" }}>
-                        Offline
-                      </span>
-                    )}
-                    {isBidder && (
-                      <span className="status-pill" style={{ background: "rgba(210,180,125,0.18)", color: "#9a7a42" }}>
-                        Bidder
-                      </span>
-                    )}
-                    {isPartner && (
-                      <span className="status-pill" style={{ background: "rgba(143,174,146,0.16)", color: "#68806a" }}>
-                        {partnerBadgeText}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "center", gap: "0.8rem", flexWrap: "wrap" }}>
-            <div className="soft-panel" style={scoreCardStyle("#7e9981")}>
-              Bid Team <strong>{state.teamScores?.bidTeam || 0}</strong> / {state.highestBid || "-"}
-            </div>
-            <div className="soft-panel" style={scoreCardStyle("#c67d7d")}>
-              Opp Team <strong>{state.teamScores?.oppTeam || 0}</strong>
-            </div>
-          </div>
-
-          <div
-            className="soft-panel paper-grain"
-            style={{
-              borderRadius: "28px",
-              minHeight: "270px",
-              padding: "1.5rem",
-              background:
-                "radial-gradient(circle at center, rgba(255,255,255,0.45), transparent 35%), linear-gradient(180deg, rgba(255,252,247,0.82), rgba(247,239,232,0.82))",
-              display: "grid",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: "1rem", alignItems: "center" }}>
-              <div style={{ color: "var(--muted)", fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.12em", fontWeight: 700 }}>
-                Current Trick
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", justifyContent: "center", minHeight: "120px", alignItems: "center" }}>
-                {trickCards.length > 0 ? trickCards.map((play, index) => {
-                  const playerName = state.players?.find(player => player.id === play.player)?.name || "?";
-                  return (
-                    <div key={`${play.player}-${index}`} className="fade-up" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.45rem" }}>
-                      <div style={{ color: "var(--muted)", fontSize: "0.8rem" }}>{playerName}</div>
-                      <Card card={play.card} small disabled />
-                    </div>
-                  );
-                }) : (
-                  <div style={{ color: "var(--muted)", fontStyle: "italic" }}>
-                    {state.phase === "playing" ? "Play a card to start the trick" : "Waiting for the next phase"}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.45rem" }}>
+        {/* Recent Table Log */}
+        {log.length > 0 && (
+          <div style={{ position: "relative", zIndex: 2, display: "flex", justifyContent: "center", gap: "0.45rem", flexWrap: "wrap" }}>
             {log.slice(-3).map((message, index) => (
-              <div
+              <span
                 key={`${message}-${index}`}
-                className="soft-panel log-chip"
+                className="kaari-fade-up"
                 style={{
-                  borderRadius: "18px",
-                  padding: "0.65rem 0.95rem",
-                  background: "rgba(255,252,247,0.82)",
-                  color: "var(--text)",
-                  fontSize: "0.88rem",
+                  borderRadius: "999px",
+                  padding: "0.3rem 0.75rem",
+                  background: "rgba(28, 10, 16, 0.76)",
+                  border: "1px solid rgba(212, 175, 55, 0.18)",
+                  color: "var(--kaari-muted)",
+                  fontSize: "0.78rem",
                 }}
               >
                 {message}
-              </div>
+              </span>
             ))}
           </div>
+        )}
+      </section>
 
-          <div
-            className="soft-panel paper-grain"
-            style={{
-              borderRadius: "28px",
-              padding: "1.2rem",
-              background: "rgba(255,252,247,0.86)",
-              display: "grid",
-              gap: "0.8rem",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", gap: "0.8rem", flexWrap: "wrap", alignItems: "center" }}>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-                  <span style={{ fontFamily: '"Fraunces", serif', fontSize: "1.4rem", color: "var(--text)" }}>{myName || "You"}</span>
-                  {state.highestBidder === myId && (
-                    <span className="status-pill" style={{ background: "rgba(210,180,125,0.18)", color: "#9a7a42", padding: "0.25rem 0.55rem", fontSize: "0.74rem" }}>
-                      Bidder
-                    </span>
-                  )}
-                  {state.revealedPartners?.includes(myId) && (
-                    <span className="status-pill" style={{ background: "rgba(143,174,146,0.16)", color: "#68806a", padding: "0.25rem 0.55rem", fontSize: "0.74rem" }}>
-                      {state.revealedPartnerCards?.[myId] ? `Partner (${formatCard(state.revealedPartnerCards[myId])})` : "Partner"}
-                    </span>
-                  )}
-                </div>
-                <div style={{ color: "var(--muted)", fontSize: "0.88rem" }}>{myHand.length} cards in hand</div>
-              </div>
+      {/* Player Hand Dock */}
+      <section
+        className="kaari-surface"
+        style={{
+          borderRadius: "28px",
+          padding: "1rem 1.2rem",
+          display: "grid",
+          gap: "0.5rem",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+            <span style={{ fontFamily: "var(--kaari-font-display)", fontSize: "1.25rem", fontWeight: 700, color: "var(--kaari-ivory)" }}>
+              {myName || "You"}
+            </span>
+            <span style={{ color: "var(--kaari-champagne)", fontSize: "0.82rem", fontWeight: 600 }}>
+              {state.scores?.[myId] || 0} pts · {myHand.length} cards
+            </span>
+            {state.highestBidder === myId && <StatusBadge tone="gold">Bidder</StatusBadge>}
+            {state.revealedPartners?.includes(myId) && (
+              <StatusBadge tone="emerald">
+                {state.revealedPartnerCards?.[myId] ? `Partner (${formatCard(state.revealedPartnerCards[myId])})` : "Partner"}
+              </StatusBadge>
+            )}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+            {isSelectedCardValid && isMyTurn && (
+              <PillButton
+                variant="gold"
+                onClick={() => handleCardClick(selectedCard, selectedCardIdx)}
+                style={{ minHeight: "36px", padding: "0.35rem 0.95rem", fontSize: "0.8rem" }}
+              >
+                Play {formatCard(selectedCard)}
+              </PillButton>
+            )}
+            <StatusBadge tone={isMyTurn ? "terracotta" : "muted"}>
+              {isMyTurn ? "Select a card" : "Hold"}
+            </StatusBadge>
+          </div>
+        </div>
+
+        <div className="kaari-hand-fan">
+          {myHand.map((card, index) => {
+            const center = (myHand.length - 1) / 2;
+            const offset = index - center;
+            const archRotate = myHand.length > 1 ? offset * 1.4 : 0;
+            const archY = Math.abs(offset) * Math.abs(offset) * 0.45;
+            return (
               <div
-                className="status-pill"
+                key={`${card}-${index}`}
+                className="kaari-hand-card-wrap"
                 style={{
-                  background: isMyTurn ? "rgba(219,143,122,0.16)" : "rgba(138,118,107,0.12)",
-                  color: isMyTurn ? "#b56d58" : "var(--muted)",
+                  zIndex: index + 1,
+                  transform: `translateY(${archY}px) rotate(${archRotate}deg)`,
                 }}
               >
-                {isMyTurn ? "Play a card" : "Hold"}
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "center" }}>
-              {myHand.map((card, index) => (
                 <Card
-                  key={`${card}-${index}`}
                   card={card}
                   selected={isSelectedCardValid && selectedCard === card && selectedCardIdx === index}
                   disabled={!isMyTurn || isPlayingCard}
                   onClick={() => handleCardClick(card, index)}
                 />
-              ))}
-            </div>
-
-            {isSelectedCardValid && isMyTurn && (
-              <div style={{ textAlign: "center", color: "var(--muted)", fontStyle: "italic", fontSize: "0.88rem" }}>
-                Click {formatCard(selectedCard)} again to play it
               </div>
-            )}
-          </div>
+            );
+          })}
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
-}
-
-function scoreCardStyle(color) {
-  return {
-    borderRadius: "18px",
-    padding: "0.8rem 1rem",
-    background: "rgba(255,252,247,0.82)",
-    color,
-    fontSize: "0.92rem",
-    border: "1px solid rgba(117,96,84,0.08)",
-  };
 }

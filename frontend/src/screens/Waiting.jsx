@@ -1,8 +1,18 @@
 import { socket } from "../socket";
 import { initAudio, playUiSound } from "../audio";
+import PillButton from "../components/ui/PillButton";
+import PlayerBadge from "../components/ui/PlayerBadge";
 
-export default function Waiting({ roomCode, players, myId, hostId, onLeaveRoom, onOpenRules, onShowBanner }) {
-  const isHost = myId && hostId === myId;
+export default function Waiting({
+  roomCode,
+  players,
+  myId,
+  hostId,
+  onLeaveRoom,
+  onOpenRules,
+  onShowBanner,
+}) {
+  const isHost = Boolean(myId && hostId === myId);
 
   function startGame() {
     initAudio();
@@ -10,256 +20,192 @@ export default function Waiting({ roomCode, players, myId, hostId, onLeaveRoom, 
     socket.emit("start_game", { roomCode });
   }
 
+  function copyInvite() {
+    const link = `${window.location.origin}/${roomCode}`;
+    navigator.clipboard.writeText(link).then(() => {
+      onShowBanner?.("Invite link copied to clipboard!");
+    }).catch(() => {
+      onShowBanner?.(`Invite link: ${link}`);
+    });
+  }
+
   return (
-    <div
+    <main
       style={{
         minHeight: "100vh",
         display: "grid",
         placeItems: "center",
-        padding: "2rem",
+        padding: "1.75rem 1.25rem",
       }}
     >
       <div
-        className="fade-up"
+        className="kaari-fade-up"
         style={{
-          width: "min(880px, 100%)",
+          width: "min(860px, 100%)",
           display: "grid",
-          gap: "1.2rem",
+          gap: "1.25rem",
         }}
       >
-        <div
-          className="soft-panel paper-grain"
+        <section
+          className="kaari-surface"
           style={{
-            borderRadius: "30px",
-            padding: "2rem",
+            padding: "clamp(1.4rem, 3.5vw, 2.2rem)",
             display: "grid",
-            gap: "1.2rem",
+            gap: "1.1rem",
             textAlign: "center",
-            background: "linear-gradient(180deg, rgba(255,252,247,0.94), rgba(248,241,234,0.86))",
+            justifyItems: "center",
           }}
         >
-          <div style={{ fontFamily: '"Fraunces", serif', fontSize: "2.5rem", color: "var(--text)" }}>Kaari 3</div>
-          <div style={{ color: "var(--muted)", fontSize: "1rem" }}>Share this room code with your table</div>
+          <div style={{ display: "grid", gap: "0.25rem" }}>
+            <h1 className="kaari-brand-title" style={{ fontSize: "clamp(1.8rem, 4vw, 2.4rem)" }}>
+              KAARI 3
+            </h1>
+            <p style={{ color: "var(--kaari-muted)", fontSize: "0.92rem" }}>
+              Share this table code with your group
+            </p>
+          </div>
 
+          {/* Brass/gold room plaque */}
           <div
             style={{
-              justifySelf: "center",
-              padding: "1rem 1.6rem",
+              padding: "0.95rem 2rem",
               borderRadius: "24px",
-              background: "rgba(255,255,255,0.62)",
-              border: "1px solid rgba(117,96,84,0.12)",
-              boxShadow: "0 16px 32px rgba(123,98,85,0.08)",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center"
+              background: "linear-gradient(160deg, rgba(28, 10, 16, 0.92), rgba(45, 17, 27, 0.92))",
+              border: "1px solid rgba(212, 175, 55, 0.5)",
+              boxShadow: "inset 0 1px 0 rgba(243, 217, 153, 0.2), 0 14px 32px rgba(8, 2, 4, 0.5)",
+              display: "grid",
+              gap: "0.35rem",
+              justifyItems: "center",
             }}
           >
-            <div style={{ fontSize: "0.72rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.12em", fontWeight: 700 }}>
-              Room Code
-            </div>
-            <div style={{ marginTop: "0.4rem", fontFamily: '"Fraunces", serif', fontSize: "3rem", letterSpacing: "0.22em", color: "var(--accent)" }}>
+            <span
+              style={{
+                fontSize: "0.7rem",
+                color: "var(--kaari-champagne)",
+                textTransform: "uppercase",
+                letterSpacing: "0.18em",
+                fontWeight: 700,
+              }}
+            >
+              Table Code
+            </span>
+            <div
+              style={{
+                fontFamily: "var(--kaari-font-display)",
+                fontSize: "clamp(2.1rem, 6vw, 2.8rem)",
+                letterSpacing: "0.24em",
+                color: "var(--kaari-gold)",
+                fontWeight: 800,
+                paddingLeft: "0.24em",
+              }}
+            >
               {roomCode}
             </div>
-            <button
-              className="soft-button"
-              style={{
-                marginTop: "0.8rem",
-                padding: "0.45rem 0.95rem",
-                fontSize: "0.78rem",
-                background: "rgba(255,255,255,0.88)",
-                border: "1px solid rgba(117,96,84,0.14)",
-                color: "var(--text)",
-                borderRadius: "999px",
-                cursor: "pointer",
-                fontWeight: 700
-              }}
-              onClick={() => {
-                const link = `${window.location.origin}/${roomCode}`;
-                navigator.clipboard.writeText(link).then(() => {
-                  if (onShowBanner) onShowBanner("Invite link copied to clipboard!");
-                }).catch(() => {
-                  if (onShowBanner) onShowBanner(`Invite link: ${link}`);
-                });
-              }}
+            <PillButton
+              variant="ghost"
+              onClick={copyInvite}
+              style={{ marginTop: "0.3rem", minHeight: "36px", padding: "0.4rem 0.95rem", fontSize: "0.78rem" }}
             >
               🔗 Copy Invite Link
-            </button>
+            </PillButton>
           </div>
 
-          <div style={{ color: "var(--muted)", fontSize: "0.92rem" }}>
-            {players.length}/11 players · Need at least 5 to start
+          <div style={{ color: "var(--kaari-champagne)", fontSize: "0.9rem", fontWeight: 600 }}>
+            {players.length}/11 seats · {players.length < 5 ? `Need ${5 - players.length} more to start` : "Ready to deal"}
           </div>
-        </div>
+        </section>
 
-        <div
-          className="soft-panel"
+        <section
+          className="kaari-surface"
           style={{
-            borderRadius: "30px",
-            padding: "1.3rem",
+            padding: "1.25rem",
             display: "grid",
-            gap: "0.8rem",
-            background: "rgba(255,252,247,0.84)",
+            gap: "0.85rem",
           }}
         >
-          {players.map(player => (
-            <div
-              key={player.id}
-              className="fade-up"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "1rem",
-                padding: "1rem 1.1rem",
-                borderRadius: "22px",
-                background: player.id === myId ? "rgba(219,143,122,0.12)" : "rgba(255,255,255,0.58)",
-                border: "1px solid rgba(117,96,84,0.08)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.8rem" }}>
-                <div
-                  style={{
-                    width: "10px",
-                    height: "10px",
-                    borderRadius: "50%",
-                    background: player.connected === false ? "var(--red)" : "var(--green)",
-                    boxShadow: player.connected === false
-                      ? "0 0 0 6px rgba(216,139,139,0.12)"
-                      : "0 0 0 6px rgba(143,174,146,0.12)",
-                  }}
-                />
-                <div>
-                  <div style={{ fontWeight: 700, color: "var(--text)" }}>{player.name}</div>
-                  <div style={{ color: "var(--muted)", fontSize: "0.82rem" }}>
-                    {player.id === myId ? "You" : "At the table"}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>
-                {player.id === hostId ? (
-                  <div className="status-pill" style={{ background: "rgba(210,180,125,0.18)", color: "#9a7a42" }}>Host</div>
-                ) : (
-                  <>
-                    {player.connected === false && (
-                      <div className="status-pill" style={{ background: "rgba(216,139,139,0.14)", color: "#af6666" }}>
-                        Offline
-                      </div>
-                    )}
-                    {isHost && (
-                      <div style={{ display: "flex", gap: "0.4rem" }}>
-                        <button
-                          className="soft-button"
-                          onClick={() => {
-                            if (window.confirm(`Transfer host rights to ${player.name}?`)) {
-                              socket.emit("transfer_host", { roomCode, targetPlayerId: player.id });
-                            }
-                          }}
-                          style={{
-                            padding: "0.3rem 0.6rem",
-                            fontSize: "0.74rem",
-                            borderRadius: "10px",
-                            background: "rgba(210,180,125,0.12)",
-                            border: "1px solid rgba(210,180,125,0.22)",
-                            color: "#836531",
-                            fontWeight: 700,
-                            cursor: "pointer"
-                          }}
-                        >
-                          👑 Make Host
-                        </button>
-                        <button
-                          className="soft-button"
-                          onClick={() => {
-                            if (window.confirm(`Are you sure you want to kick ${player.name}?`)) {
-                              socket.emit("kick_player", { roomCode, targetPlayerId: player.id });
-                            }
-                          }}
-                          style={{
-                            padding: "0.3rem 0.6rem",
-                            fontSize: "0.74rem",
-                            borderRadius: "10px",
-                            background: "rgba(216,139,139,0.1)",
-                            border: "1px solid rgba(216,139,139,0.2)",
-                            color: "#af6666",
-                            fontWeight: 700,
-                            cursor: "pointer"
-                          }}
-                        >
-                          ❌ Kick
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", marginTop: "1rem" }}>
-          <div style={{ display: "flex", justifyContent: "center" }}>
-            {isHost ? (
-              <button
-                className="soft-button"
-                onClick={startGame}
-                disabled={players.length < 5}
-                style={{
-                  minWidth: "220px",
-                  background: players.length < 5 ? "rgba(138,118,107,0.18)" : "linear-gradient(135deg, #e6a590, #d88f7a)",
-                  color: players.length < 5 ? "var(--muted)" : "white",
-                  opacity: players.length < 5 ? 0.7 : 1,
-                  cursor: players.length < 5 ? "not-allowed" : "pointer",
-                }}
-              >
-                Start Game
-              </button>
-            ) : (
-              <div
-                className="soft-panel"
-                style={{
-                  borderRadius: "999px",
-                  padding: "0.9rem 1.2rem",
-                  background: "rgba(255,252,247,0.76)",
-                  color: "var(--muted)",
-                }}
-              >
-                Waiting for the host to start the game
-              </div>
-            )}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
+              gap: "0.75rem",
+            }}
+          >
+            {players.map(player => (
+              <PlayerBadge
+                key={player.id}
+                name={player.name}
+                isSelf={player.id === myId}
+                isHost={player.id === hostId}
+                connected={player.connected !== false}
+                actions={
+                  isHost && player.id !== hostId ? (
+                    <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="kaari-btn kaari-btn-ghost"
+                        onClick={() => {
+                          if (window.confirm(`Transfer host rights to ${player.name}?`)) {
+                            socket.emit("transfer_host", { roomCode, targetPlayerId: player.id });
+                          }
+                        }}
+                        style={{ minHeight: "34px", padding: "0.25rem 0.65rem", fontSize: "0.74rem" }}
+                      >
+                        ★ Host
+                      </button>
+                      <button
+                        type="button"
+                        className="kaari-btn kaari-btn-danger"
+                        onClick={() => {
+                          if (window.confirm(`Are you sure you want to kick ${player.name}?`)) {
+                            socket.emit("kick_player", { roomCode, targetPlayerId: player.id });
+                          }
+                        }}
+                        style={{ minHeight: "34px", padding: "0.25rem 0.65rem", fontSize: "0.74rem" }}
+                      >
+                        Kick
+                      </button>
+                    </div>
+                  ) : null
+                }
+              />
+            ))}
           </div>
-          <div style={{ display: "flex", gap: "0.8rem", flexWrap: "wrap", justifyContent: "center" }}>
-            <button
-              className="soft-button"
-              onClick={onOpenRules}
+        </section>
+
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.9rem" }}>
+          {isHost ? (
+            <PillButton
+              variant="gold"
+              onClick={startGame}
+              disabled={players.length < 5}
+              style={{ minWidth: "230px", fontSize: "1rem" }}
+            >
+              Start Game
+            </PillButton>
+          ) : (
+            <div
+              className="kaari-surface"
               style={{
-                padding: "0.55rem 1.2rem",
-                background: "rgba(255,255,255,0.72)",
-                border: "1px solid rgba(117,96,84,0.18)",
-                color: "var(--text)",
-                fontSize: "0.88rem",
-                fontWeight: 700,
-                cursor: "pointer",
+                borderRadius: "999px",
+                padding: "0.75rem 1.4rem",
+                color: "var(--kaari-muted)",
+                fontSize: "0.9rem",
               }}
             >
+              Waiting for the host to start the game
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>
+            <PillButton variant="ghost" onClick={onOpenRules} style={{ fontSize: "0.85rem" }}>
               📖 Game Rules
-            </button>
-            <button
-              className="soft-button"
-              onClick={onLeaveRoom}
-              style={{
-                padding: "0.55rem 1.2rem",
-                background: "rgba(216,139,139,0.12)",
-                border: "1px solid rgba(216,139,139,0.2)",
-                color: "#af6666",
-                fontSize: "0.88rem"
-              }}
-            >
+            </PillButton>
+            <PillButton variant="danger" onClick={onLeaveRoom} style={{ fontSize: "0.85rem" }}>
               Leave Room
-            </button>
+            </PillButton>
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
