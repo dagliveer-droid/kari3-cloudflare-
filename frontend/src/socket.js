@@ -13,6 +13,14 @@ function toWsBase(httpUrl) {
 
 const WS_BASE = toWsBase(API_BASE);
 
+const REVISION_CHECKED_EVENTS = new Set([
+  "place_bid",
+  "pass_bid",
+  "choose_trump",
+  "choose_partners",
+  "play_card",
+]);
+
 class RoomSocket {
   constructor() {
     this.listeners = new Map();
@@ -26,6 +34,7 @@ class RoomSocket {
     this.virtualConnected = false;
     this.viewingTimer = null;
     this.lastCountdownSeconds = null;
+    this.lastRevision = null;
   }
 
   get connected() {
@@ -191,6 +200,9 @@ class RoomSocket {
       if (!parsed || typeof parsed.event !== "string") return;
 
       if (parsed.event === "room_state") {
+        if (typeof parsed.data?.revision === "number") {
+          this.lastRevision = parsed.data.revision;
+        }
         this.syncViewingTimer(parsed.data);
       }
 
@@ -222,12 +234,23 @@ class RoomSocket {
   }
 
   async emit(event, data = {}) {
+    const payload = data && typeof data === "object" && !Array.isArray(data)
+      ? { ...data }
+      : {};
+
+    if (!payload.actionId && typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      payload.actionId = crypto.randomUUID();
+    }
+    if (REVISION_CHECKED_EVENTS.has(event) && typeof this.lastRevision === "number" && payload.expectedRevision === undefined) {
+      payload.expectedRevision = this.lastRevision;
+    }
+
     if (event === "create_room") {
       try {
         const res = await fetch(`${API_BASE}/api/rooms`, { method: "POST" });
         if (!res.ok) throw new Error("Failed to allocate room");
         const { roomCode } = await res.json();
-        this.pendingMessages.push({ event, data });
+        this.pendingMessages.push({ event, data: payload });
         this.openWebSocket(roomCode);
       } catch {
         this.trigger("game_error", { message: "Could not reach game server. Please try again." });
@@ -236,7 +259,7 @@ class RoomSocket {
     }
 
     if (event === "join_room" || event === "reconnect_room") {
-      const roomCode = typeof data?.roomCode === "string" ? data.roomCode.trim().toUpperCase() : "";
+      const roomCode = typeof payload?.roomCode === "string" ? payload.roomCode.trim().toUpperCase() : "";
       if (!/^[A-Z0-9]{5}$/.test(roomCode)) {
         if (event === "reconnect_room") {
           this.trigger("reconnect_failed");
@@ -252,19 +275,20 @@ class RoomSocket {
         (this.ws.readyState !== WebSocket.OPEN && this.ws.readyState !== WebSocket.CONNECTING);
 
       if (needsNewSocket) {
-        this.pendingMessages.push({ event, data });
+        this.pendingMessages.push({ event, data: payload });
         this.openWebSocket(roomCode);
         return this;
       }
     }
 
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ event, data }));
+      this.ws.send(JSON.stringify({ event, data: payload }));
     } else if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
-      this.pendingMessages.push({ event, data });
+      this.pendingMessages.push({ event, data: payload });
     }
 
     if (event === "leave_room") {
+      this.lastRevision = null;
       this.disconnect();
     }
 

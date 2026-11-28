@@ -211,9 +211,47 @@ export default function Game({ roomCode, myId, myName, state, myHand, onLeaveRoo
               color: "#9d6363",
               textAlign: "center",
               fontWeight: 600,
+              display: "grid",
+              gap: "0.6rem",
             }}
           >
-            {state.pauseReason || "Game is paused while a player reconnects"}
+            <div>{state.pauseReason || "Game is paused while a player reconnects"}</div>
+            {state.hostId === myId && !state.gameOver && (
+              <div style={{ display: "flex", justifyContent: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                {(state.players || [])
+                  .filter((p) => p.connected === false)
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      className="soft-button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `End this game, kick ${p.name}, and return everyone to a new waiting room?`
+                          )
+                        ) {
+                          socket.emit("end_game_and_remove_player", {
+                            roomCode,
+                            targetPlayerId: p.id,
+                          });
+                        }
+                      }}
+                      style={{
+                        padding: "0.4rem 0.85rem",
+                        borderRadius: "999px",
+                        background: "rgba(216,139,139,0.22)",
+                        border: "1px solid rgba(175,102,102,0.35)",
+                        color: "#8f4949",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Kick {p.name} &amp; New Lobby
+                    </button>
+                  ))}
+              </div>
+            )}
           </div>
         )}
 

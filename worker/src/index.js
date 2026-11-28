@@ -3,6 +3,10 @@ import { RoomDurableObject } from "./RoomDurableObject.js";
 export { RoomDurableObject };
 
 const ROOM_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const RATE_WINDOW_MS = 60_000;
+const CREATE_ROOM_LIMIT = 10;
+const WS_CONNECT_LIMIT = 30;
+const ipBuckets = new Map();
 
 function generateRoomCode() {
   const bytes = new Uint8Array(5);
@@ -14,11 +18,34 @@ function generateRoomCode() {
   return code;
 }
 
-function getCorsHeaders(request, env) {
-  const origin = request.headers.get("Origin");
-  const allowedRaw = (env.ALLOWED_ORIGINS || "").trim();
+function isLocalDevHost(url) {
+  return url.hostname === "localhost" || url.hostname === "127.0.0.1";
+}
 
-  if (!allowedRaw) {
+function parseAllowedOrigins(env) {
+  return (env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function isOriginAllowed(request, env, url) {
+  const allowed = parseAllowedOrigins(env);
+  const origin = request.headers.get("Origin");
+
+  if (allowed.length === 0) {
+    return isLocalDevHost(url);
+  }
+
+  return Boolean(origin && allowed.includes(origin));
+}
+
+function getCorsHeaders(request, env, url) {
+  const origin = request.headers.get("Origin");
+  const allowed = parseAllowedOrigins(env);
+
+  if (allowed.length === 0) {
+    if (!isLocalDevHost(url)) return null;
     return {
       "Access-Control-Allow-Origin": origin || "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -27,7 +54,6 @@ function getCorsHeaders(request, env) {
     };
   }
 
-  const allowed = allowedRaw.split(",").map((s) => s.trim()).filter(Boolean);
   if (origin && allowed.includes(origin)) {
     return {
       "Access-Control-Allow-Origin": origin,
@@ -40,19 +66,29 @@ function getCorsHeaders(request, env) {
   return null;
 }
 
-function isOriginAllowed(request, env) {
-  const allowedRaw = (env.ALLOWED_ORIGINS || "").trim();
-  if (!allowedRaw) return true;
-  const origin = request.headers.get("Origin");
-  if (!origin) return false;
-  const allowed = allowedRaw.split(",").map((s) => s.trim()).filter(Boolean);
-  return allowed.includes(origin);
+function checkRateLimit(key, limit) {
+  const now = Date.now();
+  const cutoff = now - RATE_WINDOW_MS;
+  const timestamps = (ipBuckets.get(key) || []).filter((ts) => ts > cutoff);
+  if (timestamps.length >= limit) {
+    ipBuckets.set(key, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  ipBuckets.set(key, timestamps);
+  if (ipBuckets.size > 5000) {
+    for (const [k, vals] of ipBuckets.entries()) {
+      if (vals.every((ts) => ts <= cutoff)) ipBuckets.delete(k);
+    }
+  }
+  return true;
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const corsHeaders = getCorsHeaders(request, env);
+    const corsHeaders = getCorsHeaders(request, env, url);
+    const clientIp = request.headers.get("CF-Connecting-IP") || "local";
 
     if (request.method === "OPTIONS") {
       if (!corsHeaders) {
@@ -72,6 +108,12 @@ export default {
       if (!corsHeaders) {
         return Response.json({ error: "Origin not allowed" }, { status: 403 });
       }
+      if (!checkRateLimit(`create:${clientIp}`, CREATE_ROOM_LIMIT)) {
+        return Response.json(
+          { error: "Too many rooms created. Please wait a minute." },
+          { status: 429, headers: corsHeaders }
+        );
+      }
 
       for (let attempt = 0; attempt < 5; attempt++) {
         const roomCode = generateRoomCode();
@@ -90,8 +132,11 @@ export default {
     }
 
     if (url.pathname === "/ws") {
-      if (!isOriginAllowed(request, env)) {
+      if (!isOriginAllowed(request, env, url)) {
         return new Response("Forbidden origin", { status: 403 });
+      }
+      if (!checkRateLimit(`ws:${clientIp}`, WS_CONNECT_LIMIT)) {
+        return new Response("Too many connection attempts", { status: 429 });
       }
 
       const upgrade = request.headers.get("Upgrade");

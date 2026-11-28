@@ -13,7 +13,5 @@ class_name = "RoomDurableObject"
 tag = "v1"
 new_sqlite_classes = ["RoomDurableObject"]
 
-# Optional: restrict WebSocket/API origins in production (comma-separated).
-# Example: ALLOWED_ORIGINS = "https://kari3.pages.dev,https://kari3.example.com"
-# [vars]
-# ALLOWED_ORIGINS = ""
+[vars]
+ALLOWED_ORIGINS = "https://kari3-cloudflare.pages.dev"
